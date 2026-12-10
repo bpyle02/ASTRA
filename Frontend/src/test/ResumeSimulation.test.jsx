@@ -45,11 +45,11 @@ describe("Resume Simulation button on asset screens", () => {
     );
   });
 
-  test("Back returns to the settings menu without resuming", async () => {
+  test("Back returns to the assets menu without resuming", async () => {
     global.fetch = vi.fn();
     render(<CreateGroundStation />);
 
-    expect(screen.getByRole("link", { name: /BACK/i })).toHaveAttribute("href", "/mission-control?scenario=freeplay&settings=open");
+    expect(screen.getByRole("link", { name: /BACK/i })).toHaveAttribute("href", "/mission-control?scenario=freeplay&assets=open");
     expect(global.fetch).not.toHaveBeenCalled();
   });
 

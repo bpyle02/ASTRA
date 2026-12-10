@@ -254,7 +254,7 @@ describe("Asset screen navigation", () => {
     const backLink = screen.getByRole("link", { name: /BACK/i });
     expect(backLink).toHaveAttribute(
       "href",
-      "/mission-control?scenario=freeplay&settings=open"
+      "/mission-control?scenario=freeplay&assets=open"
     );
 
     backLink.addEventListener("click", event => event.preventDefault(), { once: true });
@@ -262,7 +262,7 @@ describe("Asset screen navigation", () => {
     window.history.replaceState(
       null,
       "",
-      "/mission-control?scenario=freeplay&settings=open"
+      "/mission-control?scenario=freeplay&assets=open"
     );
 
     rendered.rerender(
@@ -272,7 +272,7 @@ describe("Asset screen navigation", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("dialog", { name: "Settings menu" })).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Assets menu" })).toBeInTheDocument();
     });
     expect(window.location.search).toBe("?scenario=freeplay");
   });
