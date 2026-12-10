@@ -20,6 +20,14 @@ export function getSimulationReturnPath(): string {
 
 export function getSimulationSettingsPath(): string {
   const url = new URL(getSimulationReturnPath(), window.location.origin);
+  url.searchParams.delete("assets");
   url.searchParams.set("settings", "open");
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+export function getSimulationAssetsPath(): string {
+  const url = new URL(getSimulationReturnPath(), window.location.origin);
+  url.searchParams.delete("settings");
+  url.searchParams.set("assets", "open");
   return `${url.pathname}${url.search}${url.hash}`;
 }

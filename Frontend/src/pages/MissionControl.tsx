@@ -2,7 +2,7 @@ import { useRef, useState, useEffect, useMemo } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createPortal } from "react-dom";
 import { MdLocationPin } from "react-icons/md";
-import { FaChevronDown, FaChevronUp, FaPlus, FaSatellite } from "react-icons/fa";
+import { FaChevronDown, FaChevronUp, FaCog, FaSatellite } from "react-icons/fa";
 import { API_URL, WS_URL, authFetch, getAuthToken } from "../config/api";
 
 import CreateSatellite from "./CreateSatellite";
@@ -93,7 +93,8 @@ function Main() {
   const [pauseLoading, setPauseLoading] = useState(false);
   const [isChangingMode, setIsChangingMode] = useState(false);
   const [sessionActionError, setSessionActionError] = useState("");
-  const [menuOpen, setMenuOpen] = useState(() => new URLSearchParams(window.location.search).get("settings") === "open");
+  const [assetsMenuOpen, setAssetsMenuOpen] = useState(() => new URLSearchParams(window.location.search).get("assets") === "open");
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(() => new URLSearchParams(window.location.search).get("settings") === "open");
   const [endSessionAction, setEndSessionAction] = useState<"Going back" | "Changing mode" | "Leaving guest mode" | null>(null);
   const [showLatLongLines, setShowLatLongLines] = useState(true);
   const [showOrbitLines, setShowOrbitLines] = useState(true);
@@ -119,6 +120,12 @@ function Main() {
   const contactReceivedAt = useRef(Date.now());
   const [timeLeft, setTimeLeft] = useState('');
   const [isFetching, setIsFetching] = useState(false);
+  const isSatelliteInRange = Boolean(
+    selectedSatelliteId &&
+    selectedGroundStationId &&
+    !isFetching &&
+    contactStatus?.currentlyVisible === true
+  );
 
   const [solarPanelsDeployed, setSolarPanelsDeployed] = useState(false);
   const [payloadDeployed, setPayloadDeployed] = useState(true);
@@ -180,7 +187,8 @@ function Main() {
 
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (url.searchParams.has("settings")) {
+    if (url.searchParams.has("assets") || url.searchParams.has("settings")) {
+      url.searchParams.delete("assets");
       url.searchParams.delete("settings");
       window.history.replaceState(null, "", url);
     }
@@ -803,6 +811,7 @@ function Main() {
   const fetchStatus = async () => {
     console.log("Fetching contact status...");
     setIsFetching(true);
+    setContactStatus(null);
     try {
       const response = await authFetch(apiUrl + `/api/contacts/status?satelliteId=${selectedSatelliteId}&groundStationId=${selectedGroundStationId}`);
       if (response.ok) {
@@ -1117,86 +1126,116 @@ function Main() {
         {/* COMMAND & CONTROL PANEL */}
         {/* COMMANDS: their own compact row under the title on small screens, inline on wide screens */}
         <div className="order-last grid w-full grid-cols-3 gap-1 sm:gap-2 xl:order-none xl:ml-auto xl:flex xl:w-auto xl:flex-nowrap xl:gap-4">
-          <button onClick={toggleSolarPanels} className="rounded border border-slate-600 bg-slate-800 px-1 py-1.5 text-[10px] font-bold leading-tight tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:py-2 sm:text-xs xl:shrink-0">TOGGLE SOLAR PANELS</button>
-          <button onClick={releasePayload} className="rounded border border-slate-600 bg-slate-800 px-1 py-1.5 text-[10px] font-bold leading-tight tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:py-2 sm:text-xs xl:shrink-0">RELEASE PAYLOAD</button>
+          <button onClick={toggleSolarPanels} disabled={!isSatelliteInRange} className="rounded border border-slate-600 bg-slate-800 px-1 py-1.5 text-[10px] font-bold leading-tight tracking-wider transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:py-2 sm:text-xs xl:shrink-0">TOGGLE SOLAR PANELS</button>
+          <button onClick={releasePayload} disabled={!isSatelliteInRange} className="rounded border border-slate-600 bg-slate-800 px-1 py-1.5 text-[10px] font-bold leading-tight tracking-wider transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:py-2 sm:text-xs xl:shrink-0">RELEASE PAYLOAD</button>
           {/* <button className="rounded border border-slate-600 bg-slate-800 px-1 py-1.5 text-[10px] font-bold leading-tight tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:py-2 sm:text-xs xl:shrink-0">IMPLEMENT BURN</button> */}
-          <button onClick={divertPower} disabled={!selectedSatelliteId || !selectedGroundStationId} className="rounded border border-slate-600 bg-slate-800 px-1 py-1.5 text-[10px] font-bold leading-tight tracking-wider transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:py-2 sm:text-xs xl:shrink-0">DIVERT POWER</button>
+          <button onClick={divertPower} disabled={!isSatelliteInRange} className="rounded border border-slate-600 bg-slate-800 px-1 py-1.5 text-[10px] font-bold leading-tight tracking-wider transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:py-2 sm:text-xs xl:shrink-0">DIVERT POWER</button>
         </div>
 
-        {/* SETTINGS MENU (opening it also pauses the simulation) */}
-        <div className="flex shrink-0 items-center">
-          <>
-            <button
-              type="button"
-              aria-label="Assets and settings"
-              title="Create or delete satellites and ground stations, and change display settings"
-              aria-expanded={menuOpen}
-              disabled={pauseLoading}
-              onClick={() => { setMenuOpen(true); togglePause(true); }}
-              className="flex shrink-0 items-center gap-2 rounded border border-blue-400/70 bg-slate-800 px-3 py-1.5 text-blue-200 transition-colors hover:bg-slate-700"
+        {/* ASSETS & SETTINGS MENUS (opening either menu pauses the simulation) */}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2 xl:gap-4">
+          <button
+            type="button"
+            aria-label="Assets"
+            title="Create or delete satellites and ground stations"
+            aria-expanded={assetsMenuOpen}
+            disabled={pauseLoading}
+            onClick={() => {
+              setSettingsMenuOpen(false);
+              setAssetsMenuOpen(true);
+              togglePause(true);
+            }}
+            className="flex shrink-0 items-center gap-2 rounded border border-slate-600 bg-slate-800 px-1 py-1.5 text-[10px] font-bold leading-tight tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:py-2 sm:text-xs xl:shrink-0"
+          >
+            <FaSatellite aria-hidden="true" className="size-3 sm:size-4" />
+            <span>ASSETS</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label="Settings"
+            title="Change display settings and session options"
+            aria-expanded={settingsMenuOpen}
+            disabled={pauseLoading}
+            onClick={() => {
+              setAssetsMenuOpen(false);
+              setSettingsMenuOpen(true);
+              togglePause(true);
+            }}
+            className="grid shrink-0 place-items-center rounded border border-slate-600 bg-slate-800 p-1.5 text-slate-200 transition-colors hover:bg-slate-700 sm:p-2"
+          >
+            <FaCog aria-hidden="true" className="size-3 sm:size-4" />
+          </button>
+
+          {assetsMenuOpen && typeof document !== 'undefined' && createPortal(
+            <div
+              className="fixed inset-0 z-9999 grid place-items-center bg-black/80 backdrop-blur-sm p-4"
+              onClick={(event) => {
+                if (event.target !== event.currentTarget) return;
+                setAssetsMenuOpen(false);
+                togglePause(false);
+              }}
             >
-              <FaSatellite aria-hidden="true" className="size-4" />
-              <span className="text-xs font-bold tracking-wider">ASSETS</span>
-              <span aria-hidden="true" className="grid size-4 place-items-center rounded-full bg-blue-500 text-white">
-                <FaPlus className="size-2" />
-              </span>
-            </button>
-
-            {menuOpen && typeof document !== 'undefined' && createPortal(
-              <div className="fixed inset-0 z-9999 grid place-items-center bg-black/80 backdrop-blur-sm p-4">
-                
-                {/* Updated Menu Container with your color, blur, and background styles */}
-                <div role="dialog" aria-label="Settings menu" className="flex flex-col gap-6 w-[90vw] max-w-sm border border-slate-700 bg-slate-900/80 backdrop-blur-md p-5 text-slate-200 shadow-lg rounded-lg">
-                  
-                  {/* ASSETS SECTION */}
-                  <div className="flex flex-col shrink-0 gap-3">
-                    <h2 className="border-b border-slate-700 pb-2 text-xs font-bold text-slate-400">SATELLITES &amp; GROUND STATIONS</h2>
-                    <a href={`/create-satellite?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Create Satellite</a>
-                    <a href={`/delete-satellite?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Delete Satellite</a>
-                    <a href={`/create-ground-station?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Create Ground Station</a>
-                    <a href={`/delete-ground-station?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Delete Ground Station</a>
-                  </div>
-
-                  {/* DISPLAY SECTION */}
-                  <div className="flex flex-col shrink-0">
-                    <h2 className="mb-3 border-b border-slate-700 pb-2 text-xs font-bold text-slate-400">DISPLAY</h2>
-                    
-                    <label className="flex cursor-pointer items-center justify-between py-2 text-sm">
-                      <span>Latitude / Longitude Lines</span>
-                      <input type="checkbox" checked={showLatLongLines} onChange={(event) => setShowLatLongLines(event.target.checked)} className="size-4 bg-blue-900/50 hover:cursor-pointer"/>
-                    </label>
-                    
-                    <label className="flex cursor-pointer items-center justify-between py-2 text-sm">
-                      <span>Satellite Orbit Lines</span>
-                      <input type="checkbox" checked={showOrbitLines} onChange={(event) => setShowOrbitLines(event.target.checked)} className="size-4 bg-blue-900/50 hover:cursor-pointer"/>
-                    </label>
-                  </div>
-                  
-
-                  <div className="flex flex-col shrink-0 gap-3 border-t border-slate-700 pt-4">
-                    <button type="button" onClick={() => setEndSessionAction("Changing mode")} disabled={isChangingMode} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
-                      {isChangingMode ? "CHANGING MODE..." : "CHANGE MODE"}
-                    </button>
-                    <button type="button" onClick={isGuest ? () => setEndSessionAction("Leaving guest mode") : handleLogout} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
-                      {isGuest ? "SIGN IN" : "LOG OUT"}
-                    </button>
-                  </div>
-
-                  {/* RESUME BUTTON */}
-                  <div className="flex justify-center items-center shrink-0">
-                    <button
-                      onClick={() => { setMenuOpen(false); togglePause(false); }}
-                      disabled={pauseLoading}
-                      className="px-8 py-3 border bg-blue-900/50 border-blue-400 hover:bg-blue-500 text-blue-200 cursor-pointer transition-colors rounded text-sm font-bold tracking-widest shadow-lg"
-                      >
-                        RESUME
-                    </button>
-                  </div>
+              <div role="dialog" aria-label="Assets menu" className="flex w-[90vw] max-w-sm flex-col gap-3 rounded-lg border border-slate-700 bg-slate-900/80 p-5 text-slate-200 shadow-lg backdrop-blur-md">
+                <h2 className="border-b border-slate-700 pb-2 text-xs font-bold text-slate-400">SATELLITES &amp; GROUND STATIONS</h2>
+                <a href={`/create-satellite?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="rounded border border-slate-600 bg-slate-800 px-4 py-2 text-center text-xs font-bold tracking-wider transition-colors hover:bg-slate-700">Create Satellite</a>
+                <a href={`/delete-satellite?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="rounded border border-slate-600 bg-slate-800 px-4 py-2 text-center text-xs font-bold tracking-wider transition-colors hover:bg-slate-700">Delete Satellite</a>
+                <a href={`/create-ground-station?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="rounded border border-slate-600 bg-slate-800 px-4 py-2 text-center text-xs font-bold tracking-wider transition-colors hover:bg-slate-700">Create Ground Station</a>
+                <a href={`/delete-ground-station?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="rounded border border-slate-600 bg-slate-800 px-4 py-2 text-center text-xs font-bold tracking-wider transition-colors hover:bg-slate-700">Delete Ground Station</a>
+                <div className="flex shrink-0 items-center justify-center border-t border-slate-700 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => { setAssetsMenuOpen(false); togglePause(false); }}
+                    disabled={pauseLoading}
+                    className="cursor-pointer rounded border border-blue-400 bg-blue-900/50 px-8 py-3 text-sm font-bold tracking-widest text-blue-200 shadow-lg transition-colors hover:bg-blue-500"
+                  >
+                    RESUME
+                  </button>
                 </div>
-              </div>,
-              document.body
-            )}
-          </>
+              </div>
+            </div>,
+            document.body
+          )}
+
+          {settingsMenuOpen && typeof document !== 'undefined' && createPortal(
+            <div className="fixed inset-0 z-9999 grid place-items-center bg-black/80 backdrop-blur-sm p-4">
+              <div role="dialog" aria-label="Settings menu" className="flex w-[90vw] max-w-sm flex-col gap-6 rounded-lg border border-slate-700 bg-slate-900/80 p-5 text-slate-200 shadow-lg backdrop-blur-md">
+                <div className="flex flex-col shrink-0">
+                  <h2 className="mb-3 border-b border-slate-700 pb-2 text-xs font-bold text-slate-400">DISPLAY</h2>
+
+                  <label className="flex cursor-pointer items-center justify-between py-2 text-sm">
+                    <span>Latitude / Longitude Lines</span>
+                    <input type="checkbox" checked={showLatLongLines} onChange={(event) => setShowLatLongLines(event.target.checked)} className="size-4 bg-blue-900/50 hover:cursor-pointer"/>
+                  </label>
+
+                  <label className="flex cursor-pointer items-center justify-between py-2 text-sm">
+                    <span>Satellite Orbit Lines</span>
+                    <input type="checkbox" checked={showOrbitLines} onChange={(event) => setShowOrbitLines(event.target.checked)} className="size-4 bg-blue-900/50 hover:cursor-pointer"/>
+                  </label>
+                </div>
+
+                <div className="flex flex-col shrink-0 gap-3 border-t border-slate-700 pt-4">
+                  <button type="button" onClick={() => setEndSessionAction("Changing mode")} disabled={isChangingMode} className="cursor-pointer rounded border border-slate-600 bg-slate-800 px-4 py-2 text-xs font-bold tracking-wider transition-colors hover:bg-slate-700 disabled:opacity-50">
+                    {isChangingMode ? "CHANGING MODE..." : "CHANGE MODE"}
+                  </button>
+                  <button type="button" onClick={isGuest ? () => setEndSessionAction("Leaving guest mode") : handleLogout} className="cursor-pointer rounded border border-slate-600 bg-slate-800 px-4 py-2 text-xs font-bold tracking-wider transition-colors hover:bg-slate-700">
+                    {isGuest ? "SIGN IN" : "LOG OUT"}
+                  </button>
+                </div>
+
+                <div className="flex shrink-0 items-center justify-center">
+                  <button
+                    onClick={() => { setSettingsMenuOpen(false); togglePause(false); }}
+                    disabled={pauseLoading}
+                    className="cursor-pointer rounded border border-blue-400 bg-blue-900/50 px-8 py-3 text-sm font-bold tracking-widest text-blue-200 shadow-lg transition-colors hover:bg-blue-500"
+                  >
+                    RESUME
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
         </div>
         {sessionActionError && <p role="alert" className="absolute right-6 top-full mt-1 text-xs text-red-400">{sessionActionError}</p>}
       </div>
